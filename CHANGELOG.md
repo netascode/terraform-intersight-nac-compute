@@ -1,5 +1,7 @@
 ## Unreleased
 
+- Fix `servers[].provisioning.power_state` failing the plan with "your query for ComputeServerSetting data source did not return any results": the `intersight_compute_server_setting` data source adds an empty `Server.Selector` to its filter, which matches no server. The power script now looks up the server's `compute.ServerSetting` itself
+- Fix `servers[].provisioning.power_state` sending a power operation into a running server profile activation, which stalled the activation: no power operation is sent while the server's profile is deploying or activating, and the plan warns which servers are skipped. The power state is reconciled on the first apply after the profile has settled. The power operation now also runs after the profile deploy in the same apply
 - **Breaking:** the `manage_intersight_policies`, `manage_intersight_pools`, `manage_intersight_templates`, `manage_intersight_profiles` and `manage_servers` variables now default to `true`, so the module manages the entire compute configuration by default. Workspaces that manage only some categories must set the flags for the other categories to `false`
 
 ## 0.2.0

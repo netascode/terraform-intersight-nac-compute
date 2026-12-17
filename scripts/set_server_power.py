@@ -7,6 +7,18 @@ The CiscoDevNet/intersight provider has no resource for compute.ServerSetting, s
 from a terraform_data local-exec provisioner. It sends PATCH /api/v1/compute/ServerSettings/<moid> with
 {"AdminPowerState": <state>}; Intersight starts a power workflow and returns immediately.
 
+The compute.ServerSetting is given with --moid, or looked up from the server with --server-moid. The lookup is done
+here because the provider's intersight_compute_server_setting data source adds Server.Selector eq '' to its filter,
+which matches no server.
+
+With --server-moid, the script first reads the server profile assigned to the server, and does not send the power
+operation while that profile is deploying or activating (ConfigContext.ConfigState Validating, Configuring,
+Activating, ...). A power operation sent into a running activation stalls it: the activation reboots the server
+itself, and a plan taken in that reboot window sees a transient power state. The script then prints why it skipped
+and exits 0; the module creates the request again on every plan while the server differs from the desired state,
+so the power state is reconciled on the first apply after the profile has settled. --ignore-profile-state sends
+the operation regardless.
+
 Credentials come from the same environment variables as the provider, so no secret is passed on the command line:
   INTERSIGHT_API_KEY       API key id
   INTERSIGHT_SECRET_KEY    secret key, either a path to the PEM file or the PEM contents
@@ -27,6 +39,19 @@ from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import ec, padding
 
 STATES = ["PowerOn", "PowerOff", "Shutdown", "PowerCycle", "HardReset", "Reboot"]
+
+# server.Profile ConfigContext.ConfigState / ConfigStateSummary values of a profile operation in progress. Failed,
+# Associated, Assigned, Pending-changes and the like are settled: a power operation is safe, and is what brings a
+# server back after a failed deploy.
+BUSY_CONFIG_STATES = {
+    "Preparing",
+    "Validating",
+    "Evaluating",
+    "Analyzing",
+    "Configuring",
+    "Activating",
+    "UnConfiguring",
+}
 
 
 class IntersightAuth(requests.auth.AuthBase):
@@ -84,18 +109,75 @@ def load_auth():
     return IntersightAuth(key_id, serialization.load_der_private_key(der, password=None))
 
 
+def server_setting_moid(base, auth, server_moid):
+    """Return the Moid of the server's compute.ServerSetting."""
+    url = f"{base}/api/v1/compute/ServerSettings"
+    params = {"$filter": f"Server.Moid eq '{server_moid}'", "$select": "Moid"}
+    response = requests.get(url, auth=auth, params=params, timeout=60)
+    if not response.ok:
+        sys.exit(f"GET {url} failed: HTTP {response.status_code} {response.text}")
+    results = response.json().get("Results") or []
+    if not results:
+        # Fail rather than report success: the apply fails, and the next apply retries
+        sys.exit(f"No compute.ServerSetting found for server {server_moid}")
+    return results[0]["Moid"]
+
+
+def busy_profile(base, auth, server_moid):
+    """Return (name, state) of the server profile assigned to the server while it has an operation in progress,
+    or None when no profile is assigned or the profile has settled."""
+    url = f"{base}/api/v1/server/Profiles"
+    params = {
+        "$filter": f"AssignedServer/Moid eq '{server_moid}'",
+        "$select": "Name,ConfigContext",
+    }
+    response = requests.get(url, auth=auth, params=params, timeout=60)
+    if not response.ok:
+        # Fail rather than send the operation blind: the apply fails, and the next apply retries
+        sys.exit(f"GET {url} failed: HTTP {response.status_code} {response.text}")
+    for profile in response.json().get("Results") or []:
+        context = profile.get("ConfigContext") or {}
+        for state in (context.get("ConfigState"), context.get("ConfigStateSummary")):
+            if state in BUSY_CONFIG_STATES:
+                return profile.get("Name", ""), state
+    return None
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--moid", required=True, help="Moid of the compute.ServerSetting")
+    parser.add_argument("--moid", help="Moid of the compute.ServerSetting (looked up from --server-moid if omitted)")
     parser.add_argument("--state", required=True, choices=STATES, help="AdminPowerState to set")
+    parser.add_argument(
+        "--server-moid",
+        help="Moid of the server (compute.Blade / compute.RackUnit): skip while its server profile is busy",
+    )
+    parser.add_argument(
+        "--ignore-profile-state",
+        action="store_true",
+        help="Send the operation even while the server profile is deploying or activating",
+    )
     args = parser.parse_args()
+    if not args.moid and not args.server_moid:
+        parser.error("one of --moid or --server-moid is required")
 
     base = os.environ.get("INTERSIGHT_ENDPOINT_URL", "https://intersight.com").rstrip("/")
-    url = f"{base}/api/v1/compute/ServerSettings/{args.moid}"
-    response = requests.patch(url, auth=load_auth(), json={"AdminPowerState": args.state}, timeout=60)
+    auth = load_auth()
+    if args.server_moid and not args.ignore_profile_state:
+        busy = busy_profile(base, auth, args.server_moid)
+        if busy:
+            name, state = busy
+            print(
+                f"Skipped {args.state} for server {args.server_moid}: server profile {name} is {state}. "
+                "The power state is reconciled on the next apply after the profile has settled."
+            )
+            return
+
+    moid = args.moid or server_setting_moid(base, auth, args.server_moid)
+    url = f"{base}/api/v1/compute/ServerSettings/{moid}"
+    response = requests.patch(url, auth=auth, json={"AdminPowerState": args.state}, timeout=60)
     if not response.ok:
         sys.exit(f"PATCH {url} failed: HTTP {response.status_code} {response.text}")
-    print(f"Sent {args.state} to compute.ServerSetting {args.moid}")
+    print(f"Sent {args.state} to compute.ServerSetting {moid}")
 
 
 if __name__ == "__main__":

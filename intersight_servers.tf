@@ -412,7 +412,9 @@ resource "intersight_server_profile" "server_profile_deploy" {
 # The provider has no resource for compute.ServerSetting (only a data source). intersight_bulk_request can send the
 # PATCH (top-level uri = collection, sub request with TargetMoid and a typed Body), but a PATCH bulk request is not
 # persisted, so the provider's read-back fails with a 404 / "inconsistent result after apply". The power operation is
-# therefore sent by scripts/set_server_power.py (a signed PATCH of AdminPowerState). AdminPowerState is a trigger, not a state: Intersight starts a power workflow and
+# therefore sent by scripts/set_server_power.py (a signed PATCH of AdminPowerState), which also looks up the server's
+# compute.ServerSetting: the intersight_compute_server_setting data source always adds Server.Selector eq '' to its
+# filter, which matches no server, so it cannot be used to find it. AdminPowerState is a trigger, not a state: Intersight starts a power workflow and
 # reads the property back as "Policy", so the actual state is always taken from OperPowerState. Power is reconciled declaratively: a request is only created when the
 # actual power state (compute.PhysicalSummary OperPowerState) differs from the desired one, and it is dropped
 # again once the server has converged. A server without power_state is never touched.
@@ -451,15 +453,6 @@ locals {
   }
 }
 
-data "intersight_compute_server_setting" "server_setting" {
-  for_each = local.server_power_candidates
-
-  server {
-    object_type = local.server_object_types[each.key]
-    moid        = local.server_moids[each.key]
-  }
-}
-
 # The request exists only while the server differs from the desired power state, and it is re-sent on every apply
 # during that time: triggers_replace changes with each plan, so a marker left over from an earlier request (for
 # example when the server was powered back on in the GUI before the converged plan was applied) cannot hide drift.
@@ -475,7 +468,7 @@ resource "terraform_data" "server_power" {
   triggers_replace = plantimestamp()
 
   provisioner "local-exec" {
-    command = "python3 '${path.module}/scripts/set_server_power.py' --moid ${data.intersight_compute_server_setting.server_setting[each.value.key].results[0].moid} --server-moid ${local.server_moids[each.value.key]} --state ${each.value.admin_state}"
+    command = "python3 '${path.module}/scripts/set_server_power.py' --server-moid ${local.server_moids[each.value.key]} --state ${each.value.admin_state}"
   }
 
   depends_on = [intersight_server_profile.server_profile_deploy]

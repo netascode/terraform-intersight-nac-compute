@@ -7,6 +7,10 @@ The CiscoDevNet/intersight provider has no resource for compute.ServerSetting, s
 from a terraform_data local-exec provisioner. It sends PATCH /api/v1/compute/ServerSettings/<moid> with
 {"AdminPowerState": <state>}; Intersight starts a power workflow and returns immediately.
 
+The compute.ServerSetting is given with --moid, or looked up from the server with --server-moid. The lookup is done
+here because the provider's intersight_compute_server_setting data source adds Server.Selector eq '' to its filter,
+which matches no server.
+
 With --server-moid, the script first reads the server profile assigned to the server, and does not send the power
 operation while that profile is deploying or activating (ConfigContext.ConfigState Validating, Configuring,
 Activating, ...). A power operation sent into a running activation stalls it: the activation reboots the server
@@ -105,6 +109,20 @@ def load_auth():
     return IntersightAuth(key_id, serialization.load_der_private_key(der, password=None))
 
 
+def server_setting_moid(base, auth, server_moid):
+    """Return the Moid of the server's compute.ServerSetting."""
+    url = f"{base}/api/v1/compute/ServerSettings"
+    params = {"$filter": f"Server.Moid eq '{server_moid}'", "$select": "Moid"}
+    response = requests.get(url, auth=auth, params=params, timeout=60)
+    if not response.ok:
+        sys.exit(f"GET {url} failed: HTTP {response.status_code} {response.text}")
+    results = response.json().get("Results") or []
+    if not results:
+        # Fail rather than report success: the apply fails, and the next apply retries
+        sys.exit(f"No compute.ServerSetting found for server {server_moid}")
+    return results[0]["Moid"]
+
+
 def busy_profile(base, auth, server_moid):
     """Return (name, state) of the server profile assigned to the server while it has an operation in progress,
     or None when no profile is assigned or the profile has settled."""
@@ -127,7 +145,7 @@ def busy_profile(base, auth, server_moid):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--moid", required=True, help="Moid of the compute.ServerSetting")
+    parser.add_argument("--moid", help="Moid of the compute.ServerSetting (looked up from --server-moid if omitted)")
     parser.add_argument("--state", required=True, choices=STATES, help="AdminPowerState to set")
     parser.add_argument(
         "--server-moid",
@@ -139,6 +157,8 @@ def main():
         help="Send the operation even while the server profile is deploying or activating",
     )
     args = parser.parse_args()
+    if not args.moid and not args.server_moid:
+        parser.error("one of --moid or --server-moid is required")
 
     base = os.environ.get("INTERSIGHT_ENDPOINT_URL", "https://intersight.com").rstrip("/")
     auth = load_auth()
@@ -152,11 +172,12 @@ def main():
             )
             return
 
-    url = f"{base}/api/v1/compute/ServerSettings/{args.moid}"
+    moid = args.moid or server_setting_moid(base, auth, args.server_moid)
+    url = f"{base}/api/v1/compute/ServerSettings/{moid}"
     response = requests.patch(url, auth=auth, json={"AdminPowerState": args.state}, timeout=60)
     if not response.ok:
         sys.exit(f"PATCH {url} failed: HTTP {response.status_code} {response.text}")
-    print(f"Sent {args.state} to compute.ServerSetting {args.moid}")
+    print(f"Sent {args.state} to compute.ServerSetting {moid}")
 
 
 if __name__ == "__main__":

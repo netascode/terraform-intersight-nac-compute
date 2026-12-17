@@ -254,6 +254,11 @@ resource "intersight_fabric_switch_profile" "domain_switch_profile" {
 # the applies that should sync or deploy. The markers below hold the timestamp of the apply that created the
 # profile or changed its template (or, for the deploy marker, that set a deploy action), and
 # input == plantimestamp() identifies it.
+#
+# The markers are replaced (destroyed, then created) before the profile is updated, so an apply that fails on the
+# profile leaves them out of state, and the next apply would sync and deploy the profile again, even after the
+# configuration has been reverted. The precondition below catches the known cause, a direct switch from one
+# template to another, which Intersight rejects (403 gershwin_derived_sp_invalid_src), before anything is changed.
 resource "terraform_data" "domain_profile_sync_marker" {
   for_each = { for p in local.domain_profiles : p.key => p if var.manage_intersight_profiles && p.ucs_domain_template_key != null }
 
@@ -262,6 +267,16 @@ resource "terraform_data" "domain_profile_sync_marker" {
 
   lifecycle {
     ignore_changes = [input]
+
+    precondition {
+      # src_template is computed and not set by this module (SrcTemplate is sent in additional_properties), so its
+      # planned value is the one read from Intersight
+      condition = (
+        try(intersight_fabric_switch_cluster_profile.domain_profile[each.key].src_template[0].moid, "") == ""
+        || try(intersight_fabric_switch_cluster_profile.domain_profile[each.key].src_template[0].moid, "") == local.domain_template_moids[each.value.ucs_domain_template_key]
+      )
+      error_message = "The domain profile ${each.value.name} is attached to another domain template, and Intersight does not allow a profile to be moved from one template to another directly. Remove ucs_domain_template and apply, which detaches the profile from its template, then set the new ucs_domain_template and apply again."
+    }
   }
 }
 

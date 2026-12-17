@@ -416,6 +416,12 @@ resource "intersight_server_profile" "server_profile_deploy" {
 # reads the property back as "Policy", so the actual state is always taken from OperPowerState. Power is reconciled declaratively: a request is only created when the
 # actual power state (compute.PhysicalSummary OperPowerState) differs from the desired one, and it is dropped
 # again once the server has converged. A server without power_state is never touched.
+#
+# No power operation is sent while the server's profile is deploying or activating. The activation
+# reboots the server itself, so a plan taken in that window reads a transient power state, and a power operation sent
+# into the activation stalls it. The script checks the profile's ConfigContext at apply time and skips the operation
+# while it is busy; the check below says so at plan time. The request stays in the plan while the server differs,
+# so the power state is reconciled on the first apply after the profile has settled.
 # ---------------------------------------------------------------------------
 locals {
   server_power_admin_states = {
@@ -460,12 +466,44 @@ data "intersight_compute_server_setting" "server_setting" {
 # Once the server has converged the entry is dropped from state, which runs no command. A failed call is retried on
 # the next apply because the resource is tainted. Credentials reach the script through the INTERSIGHT_* environment
 # variables.
+#
+# It runs after server_profile_deploy, so in the apply that deploys a profile the script sees the activation that
+# the deploy has started and skips, instead of racing it.
 resource "terraform_data" "server_power" {
   for_each = local.server_power_changes
 
   triggers_replace = plantimestamp()
 
   provisioner "local-exec" {
-    command = "python3 '${path.module}/scripts/set_server_power.py' --moid ${data.intersight_compute_server_setting.server_setting[each.value.key].results[0].moid} --state ${each.value.admin_state}"
+    command = "python3 '${path.module}/scripts/set_server_power.py' --moid ${data.intersight_compute_server_setting.server_setting[each.value.key].results[0].moid} --server-moid ${local.server_moids[each.value.key]} --state ${each.value.admin_state}"
+  }
+
+  depends_on = [intersight_server_profile.server_profile_deploy]
+}
+
+# Plan-time warning for the servers whose power operation the script will skip, from the profile state read by the
+# refresh. Only this module's profiles are known here; the script also covers a profile deployed from elsewhere.
+locals {
+  server_power_busy_config_states = ["Preparing", "Validating", "Evaluating", "Analyzing", "Configuring", "Activating", "UnConfiguring"]
+
+  # Power requests whose profile is busy, with the profile's states
+  server_power_busy_profiles = {
+    for k, c in local.server_power_changes : c.key => join("/", distinct(compact(flatten([
+      for ctx in try(intersight_server_profile.server_profile[c.key].config_context, []) : [try(ctx.config_state, ""), try(ctx.config_state_summary, "")]
+    ]))))
+    if anytrue([
+      for ctx in try(intersight_server_profile.server_profile[c.key].config_context, []) :
+      contains(local.server_power_busy_config_states, try(ctx.config_state, "")) || contains(local.server_power_busy_config_states, try(ctx.config_state_summary, ""))
+    ])
+  }
+}
+
+check "server_power_profile_settled" {
+  assert {
+    condition = length(local.server_power_busy_profiles) == 0
+    error_message = format(
+      "No power operation is sent while the server profile is deploying or activating; the power state is reconciled on the next apply after the profile has settled: %s",
+      join(", ", [for k, states in local.server_power_busy_profiles : format("%s (%s)", k, states)])
+    )
   }
 }

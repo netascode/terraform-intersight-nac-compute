@@ -221,6 +221,12 @@ resource "terraform_data" "server_profile_template_snapshot" {
 # Both are also replaced when a server with a template starts or stops overriding its template's settings, as that
 # changes where the profile's policies come from, like a template change does
 # (see server_profile_template_identity).
+#
+# The markers are replaced (destroyed, then created) before the profile is updated, so an apply that fails on the
+# profile leaves them out of state, and the next apply would create them again and sync and deploy the profile,
+# even after the configuration has been reverted. The precondition below catches the known cause, a direct switch
+# from one template to another, which Intersight rejects (403 gershwin_derived_sp_invalid_src): the plan fails
+# before anything is changed.
 resource "terraform_data" "server_profile_sync_marker" {
   for_each = { for s in local.intersight_servers : s.key => s if var.manage_servers }
 
@@ -229,6 +235,26 @@ resource "terraform_data" "server_profile_sync_marker" {
 
   lifecycle {
     ignore_changes = [input]
+
+    precondition {
+      condition     = !local.server_profile_template_switches[each.key]
+      error_message = "The server profile ${each.value.name} is attached to another server template, and Intersight does not allow a profile to be moved from one template to another directly. First set intersight.target_platform on the server to its current template's target platform and apply: the profile keeps its settings and is no longer attached to the template. Then set the new profile_template, remove intersight.target_platform and apply again. Use action: none for the first apply to avoid a deploy."
+    }
+  }
+}
+
+locals {
+  # True when a server's profile is attached to a template (as read by the refresh) and should be attached to a
+  # different one. src_template is computed and not set by this module (SrcTemplate is sent in
+  # additional_properties), so its planned value is the one read from Intersight. Unknown, and not checked, while
+  # the profile or the new template does not exist yet.
+  server_profile_template_switches = {
+    for s in local.intersight_servers : s.key => (
+      local.intersight_server_standalone[s.key] ? false : (
+        try(intersight_server_profile.server_profile[s.key].src_template[0].moid, "") != ""
+        && try(intersight_server_profile.server_profile[s.key].src_template[0].moid, "") != local.server_profile_template_moids[s.profile_template_key]
+      )
+    ) if var.manage_servers
   }
 }
 

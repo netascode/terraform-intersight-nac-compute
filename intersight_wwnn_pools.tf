@@ -19,9 +19,10 @@ locals {
 resource "intersight_fcpool_pool" "wwnn_pool" {
   for_each = { for p in local.wwnn_pools : p.key => p if var.manage_intersight_pools }
 
-  name         = each.value.name
-  description  = try(each.value.description, "")
-  pool_purpose = "WWNN"
+  name             = each.value.name
+  description      = try(each.value.description, "")
+  assignment_order = try(each.value.assignment_order, null)
+  pool_purpose     = "WWNN"
 
   dynamic "id_blocks" {
     for_each = try(each.value.wwnn_blocks, [])

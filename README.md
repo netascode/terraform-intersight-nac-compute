@@ -9,14 +9,18 @@ This module is part of the Cisco [*Network-as-Code*](https://netascode.cisco.com
 
 This module supports an inventory driven approach, where a complete compute configuration or parts of it are either modeled in one or more YAML files or natively using Terraform variables.
 
-Configuration is modeled as a list of Intersight `organizations`, each of which must already exist in Intersight. Every organization contains the following building blocks, all referenced by name:
+Configuration is modeled as a list of Intersight `organizations`. Set `managed: false` to reference an existing organization without managing it. A managed organization can define `resource_groups` with an account-unique group `name` and a non-empty list of claimed asset `targets` (target names, not device IDs). The module manages and attaches these groups to the organization.
+
+For an ambiguous asset name, set `target_registration_moids` on the group as a map from an existing `targets` name to its verified **device registration** Moid. The module still queries by name and requires the specified Moid to appear exactly once. Names without a map entry must still resolve to exactly one asset with one registered device.
+
+Every organization contains the following building blocks, all referenced by name:
 
 - `pools`: Identifier pools assigned to server profile templates (e.g., IP, MAC, UUID, WWNN, WWPN)
 - `policies`: Configuration policies applied to servers and domains (e.g., BIOS, boot order, network/adapter/QoS, firmware, NTP, local user, storage, port, switch control, system QoS)
 - `templates.server`: Server profile templates, which reference pools and policies to define a complete, reusable server configuration
-- `templates.domain`: UCS domain (FI pair) profile templates
+- `templates.domain`: UCS domain (FI pair) profile templates, For templates.domain and standalone profiles.domain, use switch_a_vsan_policy and switch_b_vsan_policy to assign a VSAN policy to each fabric. An omitted field leaves that fabric without a directly configured VSAN policy. The shared vsan_policy field is no longer supported. To preserve an existing shared assignment, set both new fields to the old policy name
 - `templates.chassis`: UCS chassis profile templates
-- `profiles.domain`: UCS domain profiles, optionally derived from a domain template
+- `profiles.domain`: UCS domain profiles, optionally derived from a domain template. A standalone profile can set `switch_a_vsan_policy` and `switch_b_vsan_policy`. For templates.domain and standalone profiles.domain, use switch_a_vsan_policy and switch_b_vsan_policy to assign a VSAN policy to each fabric. An omitted field leaves that fabric without a directly configured VSAN policy. The shared vsan_policy field is no longer supported. To preserve an existing shared assignment, set both new fields to the old policy name
 - `profiles.chassis`: UCS chassis profiles, optionally derived from a chassis template
 
 A top-level `servers` list provisions individual servers through Intersight or Redfish.
@@ -27,6 +31,8 @@ A server's profile takes its policies from its `profile_template`, from per-serv
 
 - A server that uses a template and has no per-server settings gets a profile derived from the template. The template's policies are copied onto it by a template sync.
 - A server that overrides some of its template's settings, or has no template, gets a standalone profile. Intersight does not allow a derived profile to differ from its template, so the module sets the profile's policies itself: the template's, with the server's settings replacing them. The template's settings are taken at the same points in time as a derived profile is synced, so `action` works the same for both.
+
+For connectivity policies, `policies.lan_connectivity[].vnics[].pin_group_name` preserves the per-interface pin group, `enable_azure_stack_host_qos` configures the LAN policy itself, and `policies.fibre_channel_adapter[].scsi_queue_count` can be set separately from its ring size.
 
 The full data model documentation is available here: https://netascode.cisco.com/docs/data_models/compute/overview/
 
@@ -317,6 +323,7 @@ module "ip_pool" {
 | [intersight_chassis_profile_template.chassis_template](https://registry.terraform.io/providers/CiscoDevNet/intersight/latest/docs/data-sources/chassis_profile_template) | data source |
 | [intersight_compute_physical_summary.server](https://registry.terraform.io/providers/CiscoDevNet/intersight/latest/docs/data-sources/compute_physical_summary) | data source |
 | [intersight_compute_scrub_policy.scrub_policy](https://registry.terraform.io/providers/CiscoDevNet/intersight/latest/docs/data-sources/compute_scrub_policy) | data source |
+| [intersight_compute_server_setting.server_setting](https://registry.terraform.io/providers/CiscoDevNet/intersight/latest/docs/data-sources/compute_server_setting) | data source |
 | [intersight_deviceconnector_policy.device_connector_policy](https://registry.terraform.io/providers/CiscoDevNet/intersight/latest/docs/data-sources/deviceconnector_policy) | data source |
 | [intersight_equipment_chassis.chassis](https://registry.terraform.io/providers/CiscoDevNet/intersight/latest/docs/data-sources/equipment_chassis) | data source |
 | [intersight_fabric_eth_network_control_policy.ethernet_network_control_policy](https://registry.terraform.io/providers/CiscoDevNet/intersight/latest/docs/data-sources/fabric_eth_network_control_policy) | data source |

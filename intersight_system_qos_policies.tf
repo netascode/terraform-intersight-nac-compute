@@ -20,6 +20,7 @@ locals {
             weight             = try(cls.weight, local.defaults.compute.intersight.organizations.policies.system_qos.classes.weight)
           }
         ]
+        has_pfc_watchdog                 = try(policy.pfc_watchdog, null) != null
         pfc_watchdog_enabled             = try(policy.pfc_watchdog.enabled, local.defaults.compute.intersight.organizations.policies.system_qos.pfc_watchdog.enabled)
         pfc_watchdog_interval            = try(policy.pfc_watchdog.watchdog_interval, local.defaults.compute.intersight.organizations.policies.system_qos.pfc_watchdog.watchdog_interval)
         pfc_watchdog_shutdown_multiplier = try(policy.pfc_watchdog.shutdown_multiplier, local.defaults.compute.intersight.organizations.policies.system_qos.pfc_watchdog.shutdown_multiplier)
@@ -49,11 +50,14 @@ resource "intersight_fabric_system_qos_policy" "system_qos_policy" {
     }
   }
 
-  pfc_watchdog {
-    object_type         = "fabric.PfcWatchDog"
-    is_watchdog_enabled = each.value.pfc_watchdog_enabled
-    watchdog_interval   = each.value.pfc_watchdog_interval
-    shutdown_multiplier = each.value.pfc_watchdog_shutdown_multiplier
+  dynamic "pfc_watchdog" {
+    for_each = each.value.has_pfc_watchdog ? [1] : []
+    content {
+      object_type         = "fabric.PfcWatchDog"
+      is_watchdog_enabled = each.value.pfc_watchdog_enabled
+      watchdog_interval   = each.value.pfc_watchdog_interval
+      shutdown_multiplier = each.value.pfc_watchdog_shutdown_multiplier
+    }
   }
 
   dynamic "tags" {

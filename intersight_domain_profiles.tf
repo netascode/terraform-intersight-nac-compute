@@ -26,7 +26,8 @@ locals {
           switch_control_policy_key       = try(profile.switch_control_policy, null) != null ? format("%s/%s", org.name, profile.switch_control_policy) : null
           system_qos_policy_key           = try(profile.system_qos_policy, null) != null ? format("%s/%s", org.name, profile.system_qos_policy) : null
           vlan_policy_key                 = try(profile.vlan_policy, null) != null ? format("%s/%s", org.name, profile.vlan_policy) : null
-          vsan_policy_key                 = try(profile.vsan_policy, null) != null ? format("%s/%s", org.name, profile.vsan_policy) : null
+          switch_a_vsan_policy_key        = try(profile.switch_a_vsan_policy, null) != null ? format("%s/%s", org.name, profile.switch_a_vsan_policy) : null
+          switch_b_vsan_policy_key        = try(profile.switch_b_vsan_policy, null) != null ? format("%s/%s", org.name, profile.switch_b_vsan_policy) : null
           ntp_policy_key                  = try(profile.ntp_policy, null) != null ? format("%s/%s", org.name, profile.ntp_policy) : null
           snmp_policy_key                 = try(profile.snmp_policy, null) != null ? format("%s/%s", org.name, profile.snmp_policy) : null
           syslog_policy_key               = try(profile.syslog_policy, null) != null ? format("%s/%s", org.name, profile.syslog_policy) : null
@@ -42,6 +43,7 @@ locals {
         key                             = format("%s/A", profile.key)
         cluster_key                     = profile.key
         name                            = format("%s-A", profile.name)
+        description                     = format("%s-A", coalesce(try(profile.description, null), profile.name))
         switch_id                       = "A"
         action                          = profile.action
         serial_number                   = try(profile.serial_numbers[0], null)
@@ -49,7 +51,7 @@ locals {
         switch_control_policy_key       = profile.switch_control_policy_key
         system_qos_policy_key           = profile.system_qos_policy_key
         vlan_policy_key                 = profile.vlan_policy_key
-        vsan_policy_key                 = profile.vsan_policy_key
+        vsan_policy_key                 = profile.switch_a_vsan_policy_key
         ntp_policy_key                  = profile.ntp_policy_key
         snmp_policy_key                 = profile.snmp_policy_key
         syslog_policy_key               = profile.syslog_policy_key
@@ -60,6 +62,7 @@ locals {
         key                             = format("%s/B", profile.key)
         cluster_key                     = profile.key
         name                            = format("%s-B", profile.name)
+        description                     = format("%s-B", coalesce(try(profile.description, null), profile.name))
         switch_id                       = "B"
         action                          = profile.action
         serial_number                   = try(profile.serial_numbers[1], null)
@@ -67,7 +70,7 @@ locals {
         switch_control_policy_key       = profile.switch_control_policy_key
         system_qos_policy_key           = profile.system_qos_policy_key
         vlan_policy_key                 = profile.vlan_policy_key
-        vsan_policy_key                 = profile.vsan_policy_key
+        vsan_policy_key                 = profile.switch_b_vsan_policy_key
         ntp_policy_key                  = profile.ntp_policy_key
         snmp_policy_key                 = profile.snmp_policy_key
         syslog_policy_key               = profile.syslog_policy_key
@@ -139,7 +142,8 @@ resource "intersight_fabric_switch_cluster_profile" "domain_profile" {
 resource "intersight_fabric_switch_profile" "domain_switch_profile" {
   for_each = { for sp in local.domain_switch_profiles : sp.key => sp if var.manage_intersight_profiles }
 
-  name = each.value.name
+  name        = each.value.name
+  description = try(each.value.description, null) == null ? "" : each.value.description
   # Makes destroy wait for the Unassign workflow to finish before deleting the profile
   wait_for_completion = true
   switch_id           = each.value.switch_id

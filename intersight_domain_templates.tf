@@ -11,10 +11,11 @@ locals {
         tags                            = try(tmpl.tags, [])
         switch_a_port_policy_key        = try(tmpl.switch_a_port_policy, null) != null ? format("%s/%s", org.name, tmpl.switch_a_port_policy) : null
         switch_b_port_policy_key        = try(tmpl.switch_b_port_policy, null) != null ? format("%s/%s", org.name, tmpl.switch_b_port_policy) : null
+        switch_a_vsan_policy_key        = try(tmpl.switch_a_vsan_policy, null) != null ? format("%s/%s", org.name, tmpl.switch_a_vsan_policy) : null
+        switch_b_vsan_policy_key        = try(tmpl.switch_b_vsan_policy, null) != null ? format("%s/%s", org.name, tmpl.switch_b_vsan_policy) : null
         switch_control_policy_key       = try(tmpl.switch_control_policy, null) != null ? format("%s/%s", org.name, tmpl.switch_control_policy) : null
         system_qos_policy_key           = try(tmpl.system_qos_policy, null) != null ? format("%s/%s", org.name, tmpl.system_qos_policy) : null
         vlan_policy_key                 = try(tmpl.vlan_policy, null) != null ? format("%s/%s", org.name, tmpl.vlan_policy) : null
-        vsan_policy_key                 = try(tmpl.vsan_policy, null) != null ? format("%s/%s", org.name, tmpl.vsan_policy) : null
         ntp_policy_key                  = try(tmpl.ntp_policy, null) != null ? format("%s/%s", org.name, tmpl.ntp_policy) : null
         snmp_policy_key                 = try(tmpl.snmp_policy, null) != null ? format("%s/%s", org.name, tmpl.snmp_policy) : null
         syslog_policy_key               = try(tmpl.syslog_policy, null) != null ? format("%s/%s", org.name, tmpl.syslog_policy) : null
@@ -35,7 +36,7 @@ locals {
         switch_control_policy_key       = tmpl.switch_control_policy_key
         system_qos_policy_key           = tmpl.system_qos_policy_key
         vlan_policy_key                 = tmpl.vlan_policy_key
-        vsan_policy_key                 = tmpl.vsan_policy_key
+        vsan_policy_key                 = tmpl.switch_a_vsan_policy_key
         ntp_policy_key                  = tmpl.ntp_policy_key
         snmp_policy_key                 = tmpl.snmp_policy_key
         syslog_policy_key               = tmpl.syslog_policy_key
@@ -51,7 +52,7 @@ locals {
         switch_control_policy_key       = tmpl.switch_control_policy_key
         system_qos_policy_key           = tmpl.system_qos_policy_key
         vlan_policy_key                 = tmpl.vlan_policy_key
-        vsan_policy_key                 = tmpl.vsan_policy_key
+        vsan_policy_key                 = tmpl.switch_b_vsan_policy_key
         ntp_policy_key                  = tmpl.ntp_policy_key
         snmp_policy_key                 = tmpl.snmp_policy_key
         syslog_policy_key               = tmpl.syslog_policy_key

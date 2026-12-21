@@ -20,6 +20,7 @@ locals {
         plogi_timeout               = try(policy.plogi_timeout, null)
         rx_queue_ring_size          = try(policy.rx_queue_ring_size, null)
         scsi_queue_ring_size        = try(policy.scsi_queue_ring_size, null)
+        scsi_queue_count            = try(policy.scsi_queue_count, null)
         tx_queue_ring_size          = try(policy.tx_queue_ring_size, null)
         error_recovery_settings     = try(policy.error_recovery_settings, null)
       }] : []
@@ -85,10 +86,11 @@ resource "intersight_vnic_fc_adapter_policy" "fibre_channel_adapter_policy" {
   }
 
   dynamic "scsi_queue_settings" {
-    for_each = each.value.scsi_queue_ring_size != null ? [1] : []
+    for_each = each.value.scsi_queue_ring_size != null || each.value.scsi_queue_count != null ? [1] : []
     content {
       object_type = "vnic.ScsiQueueSettings"
       ring_size   = each.value.scsi_queue_ring_size
+      nr_count    = each.value.scsi_queue_count
     }
   }
 

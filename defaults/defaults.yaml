@@ -1207,6 +1207,13 @@ defaults:
           ethernet_adapter:
             managed: true
             description: ''
+            roce_settings:
+              enable_rdma_over_converged_ethernet: false
+              cos: 5
+              memory_regions: 131072
+              queue_pairs: 256
+              resource_groups: 2
+              version: 1
           ethernet_network:
             managed: true
             default_vlan: 0

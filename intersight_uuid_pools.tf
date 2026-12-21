@@ -19,9 +19,10 @@ locals {
 resource "intersight_uuidpool_pool" "uuid_pool" {
   for_each = { for p in local.uuid_pools : p.key => p if var.manage_intersight_pools }
 
-  name        = each.value.name
-  description = try(each.value.description, "")
-  prefix      = try(each.value.prefix, null)
+  name             = each.value.name
+  description      = try(each.value.description, "")
+  assignment_order = try(each.value.assignment_order, null)
+  prefix           = try(each.value.prefix, null)
 
   dynamic "uuid_suffix_blocks" {
     for_each = try(each.value.uuid_suffix_blocks, [])

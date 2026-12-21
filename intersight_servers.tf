@@ -12,6 +12,8 @@ locals {
       wait_for_completion  = try(server.provisioning.wait_for_completion, local.defaults.compute.servers.provisioning.wait_for_completion)
       power_state          = try(server.provisioning.power_state, null)
       tags                 = try(server.tags, [])
+      reservations         = try(server.provisioning.intersight.reservations, null)
+      description          = try(server.provisioning.intersight.description, null)
       # Per-server settings, which override the template's (servers[].provisioning.intersight)
       override_policy_keys = {
         for field, name in try(server.provisioning.intersight.policies, {}) :
@@ -42,7 +44,7 @@ locals {
         try(terraform_data.server_profile_template_snapshot[s.key].output.policy_keys, {}),
         s.override_policy_keys,
       )
-      description = try(terraform_data.server_profile_template_snapshot[s.key].output.description, "")
+      description = s.description != null ? s.description : try(terraform_data.server_profile_template_snapshot[s.key].output.description, "")
       uuid_pool_key = s.override_uuid_pool_key != null ? s.override_uuid_pool_key : try(
         terraform_data.server_profile_template_snapshot[s.key].output.uuid_pool_key, null
       )
@@ -132,6 +134,25 @@ resource "intersight_server_profile" "server_profile" {
     } : {},
   ))
 
+  # Reservations are profile-specific even when the policies come from a template.
+  reservation_references = each.value.reservations == null ? null : [
+    for key, r in local.server_reservations_by_profile[each.key] : {
+      class_id         = local.server_reservation_reference_types[r.identity_type]
+      object_type      = local.server_reservation_reference_types[r.identity_type]
+      reservation_id   = null
+      reservation_moid = local.server_reservation_moids[key]
+      additional_properties = r.identity_type == "uuid" ? "" : jsonencode({
+        ConsumerType = lookup({
+          ip   = r.management_type == "iscsi" ? "ISCSI" : "${title(r.management_type)}${title(lower(coalesce(r.ip_type, "IPv4")))}-Access"
+          mac  = "Vnic"
+          wwnn = "WWNN"
+          wwpn = "Vhba"
+        }, r.identity_type, "")
+        ConsumerName = r.identity_type == "wwnn" || (r.identity_type == "ip" && r.management_type != "iscsi") ? "" : r.interface
+      })
+    } if contains(keys(local.server_reservation_reference_types), r.identity_type)
+  ]
+
   # Suppressed while action is "unassign": assigned_server/server_pre_assign_by_serial are computed purely
   # from serial_number/discovery, with no awareness of action. Without this guard, the first apply after a
   # successful Unassign would see the still-configured serial_number resolve again and re-attach the server -
@@ -176,6 +197,26 @@ resource "intersight_server_profile" "server_profile" {
   }
 
   lifecycle {
+    precondition {
+      condition     = each.value.description == null || local.intersight_server_standalone[each.key]
+      error_message = "A custom description can only be set on a standalone server profile; derived profiles inherit their template description."
+    }
+
+    precondition {
+      condition = alltrue([
+        for r in local.server_reservation_inputs[each.key] :
+        contains(keys(local.server_reservation_reference_types), r.identity_type) && (
+          r.identity_type == "ip" ? (
+            contains(["IPv4", "IPv6"], coalesce(r.ip_type, "missing"))
+            && contains(["inband", "outofband", "iscsi"], r.management_type)
+            && (r.ip_type != "IPv6" || r.management_type == "inband")
+            && (r.management_type != "iscsi" || r.interface != "")
+          ) : (!contains(["mac", "wwpn"], r.identity_type) || r.interface != "")
+        )
+      ])
+      error_message = "Reservations must use a supported identity_type; MAC, WWPN, and iSCSI require interface, IP requires ip_type, and IPv6 requires Inband management."
+    }
+
     # description is set on the profile by the template sync (see server_profile_sync), or in
     # additional_properties for a standalone profile, not by the native attribute.
     # target_platform is managed (server, then template, then "Standalone"; see intersight_server_settings), so a
@@ -476,6 +517,15 @@ locals {
       admin_state = local.server_power_admin_states[s.power_state]
     }
     if local.server_oper_power_states[k] != "" && local.server_oper_power_states[k] != (s.power_state == "on" ? "on" : "off")
+  }
+}
+
+data "intersight_compute_server_setting" "server_setting" {
+  for_each = local.server_power_candidates
+
+  server {
+    object_type = local.server_object_types[each.key]
+    moid        = local.server_moids[each.key]
   }
 }
 

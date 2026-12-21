@@ -18,6 +18,14 @@ intersight_organizations:
   pools: include('intersight_organizations_pools', required=False)
   templates: include('intersight_organizations_templates', required=False)
   profiles: include('intersight_organizations_profiles', required=False)
+  resource_groups: list(include('intersight_organization_resource_group'), required=False, unique='name')
+
+intersight_organization_resource_group:
+  name: regex('^[a-zA-Z0-9_.:-]{1,64}$')
+  description: str(required=False)
+  targets: list(str(), min=1)
+  target_registration_moids: map(regex('^[0-9a-f]{24}$'), required=False)
+  tags: list(include('intersight_tag'), required=False)
 
 intersight_organizations_policies:
   bios: list(include('intersight_organizations_policies_bios'), required=False, primary_key='name', ref_name='bios_policy')
@@ -78,6 +86,7 @@ intersight_organizations_policies_bios:
   description: str(required=False)
   managed: bool(required=False)
   tags: list(include('intersight_tag'), required=False)
+  pcie_slots_cdn_enable: enum('enabled', 'disabled', 'platform-default', required=False)
   bios_template: enum('AnalyticalDatabaseSystems-M5-Intel', 'AnalyticalDatabaseSystems-M5-Intel-Tpm', 'AnalyticalDatabaseSystems-M6-Intel', 'AnalyticalDatabaseSystems-M6-Intel-Tpm', 'AnalyticalDatabaseSystems-M7-Intel', 'AnalyticalDatabaseSystems-M7-Intel-Tpm', 'Analytics-M8-AMD', 'Analytics-M8-AMD-Tpm', 'AzureStack-M6-Intel', 'AzureStack-M6-Intel-Tpm', 'AzureStack-M7-Intel', 'AzureStack-M7-Intel-Tpm', 'ComputationIntensive-M6-AMD', 'ComputationIntensive-M6-AMD-Tpm', 'CPUIntensive-M6-Intel', 'CPUIntensive-M6-Intel-Tpm', 'CPUIntensive-M7-Intel', 'CPUIntensive-M7-Intel-Tpm', 'CPUIntensive-M8-AMD', 'CPUIntensive-M8-AMD-Tpm', 'DataAnalytics-M6-Intel', 'DataAnalytics-M6-Intel-Tpm', 'DataAnalytics-M7-Intel', 'DataAnalytics-M7-Intel-Tpm', 'EnergyEfficiency-M5-Intel', 'EnergyEfficiency-M5-Intel-Tpm', 'EnergyEfficiency-M6-AMD', 'EnergyEfficiency-M6-AMD-Tpm', 'EnergyEfficiency-M6-Intel', 'EnergyEfficiency-M6-Intel-Tpm', 'EnergyEfficient-M7-Intel', 'EnergyEfficient-M7-Intel-Tpm', 'EnergyEfficiency-M8-AMD', 'EnergyEfficiency-M8-AMD-Tpm', 'HighPerformanceComputing-M5-Intel', 'HighPerformanceComputing-M5-Intel-Tpm', 'HighPerformanceComputing-M6-AMD', 'HighPerformanceComputing-M6-AMD-Tpm', 'HighPerformanceComputing-M6-Intel', 'HighPerformanceComputing-M6-Intel-Tpm', 'HighPerformanceComputing-M7-Intel', 'HighPerformanceComputing-M7-Intel-Tpm', 'HPC-M8-AMD', 'HPC-M8-AMD-Tpm', 'IOIntensive-M6-AMD', 'IOIntensive-M6-AMD-Tpm', 'IOIntensive-M6-Intel', 'IOIntensive-M6-Intel-Tpm', 'IOIntensive-M8-AMD', 'IOIntensive-M8-AMD-Tpm', 'JavaApplicationServer-M5-Intel', 'JavaApplicationServer-M5-Intel-Tpm', 'LowLatency-M5-Intel', 'LowLatency-M5-Intel-Tpm', 'LowLatency-M6-AMD', 'LowLatency-M6-AMD-Tpm', 'LowLatency-M6-Intel', 'LowLatency-M6-Intel-Tpm', 'LowLatency-M7-Intel', 'LowLatency-M7-Intel-Tpm', 'LowLatency-M8-AMD', 'LowLatency-M8-AMD-Tpm', 'M5-amd-virtual', 'M5-amd-virtual-Tpm', 'M5-intel-virtual', 'M5-intel-virtual-Tpm', 'M6-amd-virtual', 'M6-amd-virtual-Tpm', 'M6-intel-analytical-db', 'M6-intel-analytical-db-Tpm', 'M6-intel-virtual', 'M6-intel-virtual-Tpm', 'MaximumPerformance-M5-Intel', 'MaximumPerformance-M5-Intel-Tpm', 'OnlineTransactionProcessing-M5-Intel', 'OnlineTransactionProcessing-M5-Intel-Tpm', 'RDBMS-M8-AMD', 'RDBMS-M8-AMD-Tpm', 'RelationalDatabaseSystems-M6-Intel', 'RelationalDatabaseSystems-M6-Intel-Tpm', 'RelationalDatabaseSystems-M7-Intel', 'RelationalDatabaseSystems-M7-Intel-Tpm', 'VDI-M6-AMD', 'VDI-M6-AMD-Tpm', 'Virtualization-M5-Intel', 'Virtualization-M5-Intel-Tpm', 'Virtualization-M6-AMD', 'Virtualization-M6-AMD-Tpm', 'Virtualization-M6-Intel', 'Virtualization-M6-Intel-Tpm', 'Virtualization-M7-Intel', 'Virtualization-M7-Intel-Tpm', 'Virtualization-M8-AMD', 'Virtualization-M8-AMD-Tpm', 'Virtualization-M8-Intel', 'Virtualization-M8-Intel-Tpm', required=False)
 
 intersight_organizations_policies_certificate_management:
@@ -343,7 +352,7 @@ intersight_organizations_policies_ethernet_adapter_interrupt_settings:
   mode: enum('MSIx', 'MSI', 'INTx', required=False)
 
 intersight_organizations_policies_ethernet_adapter_roce_settings:
-  enabled: bool(required=False)
+  enable_rdma_over_converged_ethernet: bool(required=False)
   cos: enum(1, 2, 4, 5, 6, required=False)
   memory_regions: int(min=1, max=524288, required=False)
   queue_pairs: int(min=1, max=8192, required=False)
@@ -498,6 +507,7 @@ intersight_organizations_policies_lan_connectivity:
   tags: list(include('intersight_tag'), required=False)
   target_platform: enum('FIAttached', 'Standalone', 'UnifiedEdgeServer', required=False)
   vnic_placement_mode: enum('auto', 'custom', required=False)
+  enable_azure_stack_host_qos: bool(required=False)
   iqn_allocation_type: enum('None', 'Static', 'Pool', required=False)
   iqn_pool: str(required=False, ref='iqn_pool')
   vnics: list(include('intersight_organizations_policies_lan_connectivity_vnic'), required=False, primary_key='name')
@@ -508,6 +518,7 @@ intersight_organizations_policies_lan_connectivity_vnic:
   fabric: enum('A', 'B', 'None', required=False)
   slot: str(required=False)
   pci_link: int(min=0, max=1, required=False)
+  pin_group_name: str(required=False)
   failover: bool(required=False)
   mac_pool: str(required=False, ref='mac_pool')
   ethernet_adapter_policy: str(required=False, ref='ethernet_adapter_policy')
@@ -881,6 +892,7 @@ intersight_organizations_pools:
   resource: list(include('intersight_organizations_pools_resource'), required=False, primary_key='name', ref_name='resource_pool')
 
 intersight_organizations_pools_ip:
+  assignment_order: enum('default', 'sequential', required=False)
   name: regex('^[a-zA-Z0-9_.:-]{1,64}$')
   description: str(required=False)
   managed: bool(required=False)
@@ -927,6 +939,7 @@ intersight_organizations_pools_iqn_blocks:
   to: int(min=0, required=False)
 
 intersight_organizations_pools_mac:
+  assignment_order: enum('default', 'sequential', required=False)
   name: regex('^[a-zA-Z0-9_.:-]{1,64}$')
   description: str(required=False)
   managed: bool(required=False)
@@ -939,6 +952,7 @@ intersight_organizations_pools_mac_blocks:
   to: mac(required=False)
 
 intersight_organizations_pools_uuid:
+  assignment_order: enum('default', 'sequential', required=False)
   name: regex('^[a-zA-Z0-9_.:-]{1,64}$')
   description: str(required=False)
   managed: bool(required=False)
@@ -952,6 +966,7 @@ intersight_organizations_pools_uuid_blocks:
   to: regex('^[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$', required=False)
 
 intersight_organizations_pools_wwpn:
+  assignment_order: enum('default', 'sequential', required=False)
   name: regex('^[a-zA-Z0-9_.:-]{1,64}$')
   description: str(required=False)
   managed: bool(required=False)
@@ -975,6 +990,7 @@ intersight_organizations_pools_resource:
   qualification_policy: str(required=False, ref='qualification_policy')
 
 intersight_organizations_pools_wwnn:
+  assignment_order: enum('default', 'sequential', required=False)
   name: regex('^[a-zA-Z0-9_.:-]{1,64}$')
   description: str(required=False)
   managed: bool(required=False)
@@ -1114,6 +1130,7 @@ intersight_organizations_policies_fibre_channel_adapter:
   plogi_timeout: int(min=1000, required=False)
   rx_queue_ring_size: int(min=64, max=2048, required=False)
   scsi_queue_ring_size: int(min=64, max=512, required=False)
+  scsi_queue_count: int(min=1, required=False)
   tx_queue_ring_size: int(min=64, max=128, required=False)
   error_recovery_settings: include('intersight_organizations_policies_fibre_channel_adapter_error_recovery_settings', required=False)
 
@@ -1302,9 +1319,10 @@ intersight_organizations_templates_domain:
   switch_a_port_policy: str(required=False, ref='port_policy')
   switch_b_port_policy: str(required=False, ref='port_policy')
   switch_control_policy: str(required=False, ref='switch_control_policy')
+  switch_a_vsan_policy: str(required=False, ref='vsan_policy')
+  switch_b_vsan_policy: str(required=False, ref='vsan_policy')
   system_qos_policy: str(required=False, ref='system_qos_policy')
   vlan_policy: str(required=False, ref='vlan_policy')
-  vsan_policy: str(required=False, ref='vsan_policy')
   ntp_policy: str(required=False, ref='ntp_policy')
   snmp_policy: str(required=False, ref='snmp_policy')
   syslog_policy: str(required=False, ref='syslog_policy')
@@ -1396,10 +1414,11 @@ intersight_organizations_profiles_domain:
   ucs_domain_template: str(required=False, ref='domain_template')
   switch_a_port_policy: str(required=False, ref='port_policy')
   switch_b_port_policy: str(required=False, ref='port_policy')
+  switch_a_vsan_policy: str(required=False, ref='vsan_policy')
+  switch_b_vsan_policy: str(required=False, ref='vsan_policy')
   switch_control_policy: str(required=False, ref='switch_control_policy')
   system_qos_policy: str(required=False, ref='system_qos_policy')
   vlan_policy: str(required=False, ref='vlan_policy')
-  vsan_policy: str(required=False, ref='vsan_policy')
   ntp_policy: str(required=False, ref='ntp_policy')
   snmp_policy: str(required=False, ref='snmp_policy')
   syslog_policy: str(required=False, ref='syslog_policy')
@@ -1437,11 +1456,21 @@ servers_provisioning:
 
 servers_provisioning_intersight:
   organization: str(ref='organization')
+  description: str(required=False)
   serial_number: str(required=False)
   resource_pool: str(required=False, ref='resource_pool', ref_in='provisioning.intersight.organization')
   target_platform: enum('FIAttached', 'Standalone', 'UnifiedEdgeServer', required=False)
   uuid_pool: str(required=False, ref='uuid_pool', ref_in='provisioning.intersight.organization')
   policies: include('servers_provisioning_intersight_policies', required=False)
+  reservations: list(include('server_identity_reservation'), required=False)
+
+server_identity_reservation:
+  identity: regex('^.+$')
+  identity_type: enum('ip', 'mac', 'uuid', 'wwnn', 'wwpn')
+  pool_name: regex('^[a-zA-Z0-9_.:-]{1,64}(/[a-zA-Z0-9_.:-]{1,64})?$')
+  interface: regex('^[a-zA-Z0-9_.:-]{1,64}$', required=False)
+  ip_type: enum('IPv4', 'IPv6', required=False)
+  management_type: enum('Inband', 'InBand', 'Outofband', 'OutOfBand', required=False)
 
 servers_provisioning_intersight_policies:
   bios_policy: str(required=False, ref='bios_policy', ref_in='provisioning.intersight.organization')

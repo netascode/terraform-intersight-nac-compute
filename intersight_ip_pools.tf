@@ -3,15 +3,16 @@ locals {
     for org in local.filtered_intersight_organizations : [
       for pool in try(org.pools.ip, []) :
       try(pool.managed, true) ? [{
-        key         = format("%s/%s", org.name, pool.name)
-        org_name    = org.name
-        name        = pool.name
-        tags        = try(pool.tags, [])
-        description = try(pool.description, local.defaults.compute.intersight.organizations.pools.ip.description, "")
-        ipv4_config = try(pool.ipv4_config, null)
-        ipv4_blocks = try(pool.ipv4_blocks, [])
-        ipv6_config = try(pool.ipv6_config, null)
-        ipv6_blocks = try(pool.ipv6_blocks, [])
+        key              = format("%s/%s", org.name, pool.name)
+        org_name         = org.name
+        name             = pool.name
+        tags             = try(pool.tags, [])
+        description      = try(pool.description, local.defaults.compute.intersight.organizations.pools.ip.description, "")
+        assignment_order = try(pool.assignment_order, null)
+        ipv4_config      = try(pool.ipv4_config, null)
+        ipv4_blocks      = try(pool.ipv4_blocks, [])
+        ipv6_config      = try(pool.ipv6_config, null)
+        ipv6_blocks      = try(pool.ipv6_blocks, [])
       }] : []
     ]
   ])
@@ -20,8 +21,9 @@ locals {
 resource "intersight_ippool_pool" "ip_pool" {
   for_each = { for p in local.ip_pools : p.key => p if var.manage_intersight_pools }
 
-  description = each.value.description
-  name        = each.value.name
+  description      = each.value.description
+  name             = each.value.name
+  assignment_order = each.value.assignment_order
 
   dynamic "ip_v4_config" {
     for_each = each.value.ipv4_config != null ? [each.value.ipv4_config] : []

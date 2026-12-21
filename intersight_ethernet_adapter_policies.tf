@@ -10,6 +10,10 @@ locals {
           org_name = org.name
           name     = policy.name
           tags     = try(policy.tags, [])
+          roce_settings = try(policy.roce_settings.enable_rdma_over_converged_ethernet, false) == true ? merge(
+            local.defaults.compute.intersight.organizations.policies.ethernet_adapter.roce_settings,
+            policy.roce_settings,
+          ) : null
         }
       )] : []
     ]
@@ -76,7 +80,7 @@ resource "intersight_vnic_eth_adapter_policy" "ethernet_adapter_policy" {
   dynamic "roce_settings" {
     for_each = try(each.value.roce_settings, null) != null ? [each.value.roce_settings] : []
     content {
-      enabled          = try(roce_settings.value.enabled, null)
+      enabled          = try(roce_settings.value.enable_rdma_over_converged_ethernet, null)
       class_of_service = try(roce_settings.value.cos, null)
       memory_regions   = try(roce_settings.value.memory_regions, null)
       queue_pairs      = try(roce_settings.value.queue_pairs, null)

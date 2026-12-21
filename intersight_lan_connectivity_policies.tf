@@ -10,6 +10,7 @@ locals {
         description         = try(policy.description, local.defaults.compute.intersight.organizations.policies.lan_connectivity.description, "")
         target_platform     = try(policy.target_platform, local.defaults.compute.intersight.organizations.policies.lan_connectivity.target_platform)
         vnic_placement_mode = try(policy.vnic_placement_mode, local.defaults.compute.intersight.organizations.policies.lan_connectivity.vnic_placement_mode)
+        azure_qos_enabled   = try(policy.enable_azure_stack_host_qos, null)
         iqn_allocation_type = try(policy.iqn_allocation_type, local.defaults.compute.intersight.organizations.policies.lan_connectivity.iqn_allocation_type)
         iqn_pool_key        = try(policy.iqn_pool, null) != null ? format("%s/%s", org.name, policy.iqn_pool) : null
         vnics = [
@@ -23,6 +24,7 @@ locals {
             failover                            = try(vnic.failover, local.defaults.compute.intersight.organizations.policies.lan_connectivity.vnics.failover)
             slot                                = try(vnic.slot, null)
             pci_link                            = try(vnic.pci_link, null)
+            pin_group_name                      = try(vnic.pin_group_name, null)
             mac_pool_key                        = try(vnic.mac_pool, null) != null ? format("%s/%s", org.name, vnic.mac_pool) : null
             ethernet_adapter_policy_key         = try(vnic.ethernet_adapter_policy, null) != null ? format("%s/%s", org.name, vnic.ethernet_adapter_policy) : null
             ethernet_network_control_policy_key = try(vnic.ethernet_network_control_policy, null) != null ? format("%s/%s", org.name, vnic.ethernet_network_control_policy) : null
@@ -49,6 +51,7 @@ resource "intersight_vnic_lan_connectivity_policy" "lan_connectivity_policy" {
   iqn_allocation_type = each.value.iqn_allocation_type
   name                = each.value.name
   placement_mode      = each.value.vnic_placement_mode
+  azure_qos_enabled   = each.value.azure_qos_enabled
   target_platform     = each.value.target_platform
 
   dynamic "tags" {
@@ -87,6 +90,7 @@ resource "intersight_vnic_eth_if" "vnic_eth_if" {
   mac_address_type = each.value.mac_pool_key != null ? "POOL" : "STATIC"
   name             = each.value.name
   order            = each.value.order
+  pin_group_name   = each.value.pin_group_name
 
   placement {
     object_type   = "vnic.PlacementSettings"

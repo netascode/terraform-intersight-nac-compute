@@ -19,8 +19,9 @@ locals {
 resource "intersight_macpool_pool" "mac_pool" {
   for_each = { for p in local.mac_pools : p.key => p if var.manage_intersight_pools }
 
-  name        = each.value.name
-  description = try(each.value.description, "")
+  name             = each.value.name
+  description      = try(each.value.description, "")
+  assignment_order = try(each.value.assignment_order, null)
 
   dynamic "mac_blocks" {
     for_each = try(each.value.mac_blocks, [])
